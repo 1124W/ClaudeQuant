@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClaudeQuant 模拟盘</title>
+<style>
+  :root {
+    --bg: #0e1116; --panel: #161b22; --line: #262d38; --text: #e6e9ee; --dim: #8b95a5;
+    --up: #1fb980; --down: #f0506e; --warn: #e3a008; --accent: #4c8dff;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 24px;
+           border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; letter-spacing: .02em; }
+  header .meta { color: var(--dim); }
+  .badge { padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .badge.paper { background: #1d2a44; color: #8fb6ff; }
+  main { max-width: 1180px; margin: 0 auto; padding: 20px 24px 60px; display: grid; gap: 16px; }
+  .banner { padding: 10px 14px; border-radius: 8px; display: flex; gap: 12px; align-items: center;
+            justify-content: space-between; }
+  .banner.err { background: #3a1620; border: 1px solid #6b2333; }
+  .banner.warn { background: #3a2e10; border: 1px solid #6b5416; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .stat, .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  .stat { padding: 12px 14px; }
+  .stat .k { color: var(--dim); font-size: 12px; }
+  .stat .v { font: 600 20px/1.4 var(--mono); }
+  .stat .s { color: var(--dim); font-size: 12px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
+  .panel { padding: 16px; }
+  .panel h2 { font-size: 13px; margin: 0 0 12px; color: var(--dim); font-weight: 600;
+              letter-spacing: .06em; }
+  label { display: block; color: var(--dim); font-size: 12px; margin-bottom: 4px; }
+  input, select { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line);
+                  border-radius: 6px; padding: 8px 10px; font: 14px var(--mono); }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  button { cursor: pointer; border: 1px solid var(--line); background: #1f2630; color: var(--text);
+           border-radius: 6px; padding: 8px 14px; font: inherit; }
+  button:hover { background: #283140; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.long, button.short { border: 0; color: #fff; font-weight: 700; font-size: 16px; padding: 14px; }
+  button.long { background: var(--up); } button.long:hover { background: #18a06e; }
+  button.short { background: var(--down); } button.short:hover { background: #d93f5c; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .msg { margin-top: 10px; min-height: 20px; font-size: 13px; }
+  .ok { color: var(--up); } .bad { color: var(--down); } .dim { color: var(--dim); }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin-bottom: 12px; font-size: 13px; }
+  .kv dt { color: var(--dim); } .kv dd { margin: 0; font-family: var(--mono); word-break: break-all; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .tablewrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--dim); font-weight: 500; font-size: 12px; }
+  th:first-child, td:first-child, td.l, th.l { text-align: left; }
+  td { font-family: var(--mono); }
+  td.note { font-family: inherit; color: var(--dim); white-space: normal; max-width: 260px; text-align: left; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  .pill { padding: 1px 8px; border-radius: 4px; font-size: 12px; font-family: inherit; }
+  .pill.OPEN { background: #1d2a44; color: #8fb6ff; } .pill.WON { background: #0f3327; color: var(--up); }
+  .pill.LOST { background: #3a1620; color: var(--down); } .pill.UNKNOWN { background: #3a2e10; color: var(--warn); }
+  .pill.REJECTED, .pill.TIE { background: #252b35; color: var(--dim); }
+  #auth { max-width: 320px; margin: 15vh auto; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ClaudeQuant</h1>
+  <span class="meta" id="h-meta">事件合约</span>
+  <span class="badge hidden" id="h-mode"></span>
+</header>
+
+<section id="auth" class="panel hidden">
+  <h2>登录控制台</h2>
+  <label for="pw">访问密码</label>
+  <input id="pw" type="password" autocomplete="current-password">
+  <div class="btns" style="margin-top:12px"><button class="primary" id="pw-go">进入</button></div>
+  <div class="msg bad" id="pw-msg"></div>
+</section>
+
+<div id="connection-error" class="banner err hidden" role="status"></div>
+
+<main id="app" class="hidden">
+  <div class="banner err hidden" id="b-halt"><span></span><button id="halt-clear">解除停机</button></div>
+  <div class="banner warn hidden" id="b-kill"><span>急停已开启：不会开任何新单，已有订单照常结算。</span>
+    <button id="kill-off">解除急停</button></div>
+
+  <div class="stats">
+    <div class="stat"><div class="k">余额</div><div class="v" id="s-bal">—</div><div class="s" id="s-bal-s"></div></div>
+    <div class="stat"><div class="k" id="s-price-k">参考价</div><div class="v" id="s-price">—</div><div class="s">币安公开行情 · 分钟开盘价</div></div>
+    <div class="stat"><div class="k">今日盈亏</div><div class="v" id="s-day">—</div><div class="s" id="s-day-s"></div></div>
+    <div class="stat"><div class="k">胜率</div><div class="v" id="s-win">—</div><div class="s" id="s-win-s"></div></div>
+    <div class="stat"><div class="k">累计盈亏</div><div class="v" id="s-pnl">—</div><div class="s" id="s-pnl-s"></div></div>
+  </div>
+
+  <div class="cols">
+    <section class="panel">
+      <h2>手动模拟下单</h2>
+      <div class="row">
+        <div><label for="amt">虚拟金额（USDT）</label><input id="amt" type="number" min="1" step="1"></div>
+        <div><label for="dur">到期时长</label><select id="dur"></select></div>
+      </div>
+      <div class="row">
+        <button class="long" data-dir="LONG">做多 ↑</button>
+        <button class="short" data-dir="SHORT">做空 ↓</button>
+      </div>
+      <div class="dim" id="o-hint"></div>
+      <div class="msg" id="o-msg"></div>
+    </section>
+
+    <section class="panel">
+      <h2>自动策略</h2>
+      <dl class="kv">
+        <dt>策略</dt><dd id="a-name">—</dd>
+        <dt>参数</dt><dd id="a-params">—</dd>
+        <dt>仓位</dt><dd id="a-size">—</dd>
+        <dt>状态</dt><dd id="a-state">—</dd>
+      </dl>
+      <div class="btns">
+        <button id="auto-btn" class="primary">启动</button>
+        <button id="kill-on">急停</button>
+      </div>
+      <div class="msg" id="a-msg"></div>
+    </section>
+
+  </div>
+
+  <section class="panel">
+    <h2>模拟订单</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>#</th><th class="l">下单时间</th><th class="l">方向</th><th>金额</th><th>时长</th>
+          <th>开仓价</th><th>结算价</th><th class="l">状态</th><th>盈亏</th><th class="l">来源</th><th class="l">备注</th></tr></thead>
+        <tbody id="orders"></tbody>
+      </table>
+    </div>
+    <div class="dim hidden" id="no-orders" style="padding:16px 0">还没有模拟订单。</div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let S = null, formInit = false;
+
+async function api(path, body) {
+  const opt = body === undefined ? {} :
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  const r = await fetch(path, opt);
+  let data = {};
+  try { data = await r.json(); } catch (e) {}
+  if (r.status === 401) { showAuth(); throw new Error(data.message || '未登录'); }
+  return data;
+}
+function showAuth() { $('auth').classList.remove('hidden'); $('app').classList.add('hidden'); }
+function say(id, res) { const el = $(id); el.textContent = res.message || ''; el.className = 'msg ' + (res.ok ? 'ok' : 'bad'); }
+const num = (v, d = 2) => v == null ? '—' : Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const signed = v => (v > 0 ? '+' : '') + num(v);
+const cls = v => v > 0 ? 'up' : v < 0 ? 'down' : '';
+function tm(ts) { const d = new Date(ts), p = n => String(n).padStart(2, '0');
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; }
+function setNum(id, v, text) { const el = $(id); el.textContent = text; el.className = 'v ' + cls(v); }
+
+function render(s) {
+  S = s;
+  $('auth').classList.add('hidden'); $('app').classList.remove('hidden');
+  $('h-meta').textContent = s.symbol;
+  const m = $('h-mode'); m.classList.remove('hidden');
+  m.textContent = '模拟盘'; m.className = 'badge paper';
+
+  $('b-halt').classList.toggle('hidden', !s.halted);
+  $('b-halt').firstElementChild.textContent = '已停机：' + (s.halted || '');
+  $('b-kill').classList.toggle('hidden', !s.kill);
+
+  $('s-bal').textContent = num(s.balance); $('s-bal-s').textContent = '模拟资金';
+  $('s-price-k').textContent = s.symbol + ' 参考价'; $('s-price').textContent = s.price == null ? '等待行情' : num(s.price);
+  setNum('s-day', s.risk.day_pnl, signed(s.risk.day_pnl));
+  $('s-day-s').textContent = `今日 ${s.risk.day_orders} 单 · 亏损上限 ${num(s.risk.daily_loss_limit, 0)}`;
+  const n = s.stats.won + s.stats.lost, wr = n ? s.stats.won / n : null;
+  $('s-win').textContent = wr == null ? '—' : (wr * 100).toFixed(1) + '%';
+  $('s-win').className = 'v ' + (wr == null ? '' : wr > s.breakeven ? 'up' : 'down');
+  $('s-win-s').textContent = `${s.stats.won} 胜 ${s.stats.lost} 负 · 盈亏平衡 ${(s.breakeven * 100).toFixed(2)}%`;
+  setNum('s-pnl', s.stats.pnl, signed(s.stats.pnl)); $('s-pnl-s').textContent = `共 ${s.stats.total} 单`;
+
+  if (!formInit) {
+    $('amt').value = s.default_amount;
+    $('dur').replaceChildren(...s.durations.map(d => { const o = document.createElement('option');
+      o.value = d; o.textContent = d >= 60 ? (d / 60) + ' 小时' : d + ' 分钟'; o.selected = d === s.default_duration; return o; }));
+    formInit = true;
+  }
+  $('o-hint').textContent = `盈利单净回报 +${(s.payout_ratio * 100).toFixed(0)}%，亏损单 −100%。单笔上限 ${num(s.risk.max_order_amount, 0)}，未结算 ${s.risk.open_count} 单。`;
+
+  $('a-name').textContent = s.strategy.name;
+  $('a-params').textContent = JSON.stringify(s.strategy.params);
+  $('a-size').textContent = s.strategy.sizing;
+  const cooling = s.risk.paused_until > s.now;
+  $('a-state').textContent = s.halted ? '已停机' : s.kill ? '急停中' : !s.auto ? '未启动'
+    : cooling ? `连亏冷却中（剩 ${Math.ceil((s.risk.paused_until - s.now) / 60000)} 分钟）` : '运行中';
+  $('a-state').className = s.auto && !s.halted && !s.kill ? 'ok' : '';
+  $('auto-btn').textContent = s.auto ? '停止' : '启动';
+  $('auto-btn').className = s.auto ? '' : 'primary';
+  $('kill-on').classList.toggle('hidden', s.kill);
+
+  renderOrders(s);
+}
+
+function td(text, c) { const el = document.createElement('td'); el.textContent = text; if (c) el.className = c; return el; }
+function renderOrders(s) {
+  $('no-orders').classList.toggle('hidden', s.orders.length > 0);
+  $('orders').replaceChildren(...s.orders.map(o => {
+    const tr = document.createElement('tr');
+    const st = document.createElement('td'); st.className = 'l';
+    const pill = document.createElement('span'); pill.className = 'pill ' + o.status;
+    const left = Math.max(0, Math.ceil((o.expire_ts - s.now) / 1000));
+    pill.textContent = { OPEN: left ? `持仓中 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '结算中',
+      WON: '盈利', LOST: '亏损', TIE: '平局', REJECTED: '被拒', UNKNOWN: '结果不明' }[o.status];
+    st.append(pill);
+    tr.append(td(o.id), td(tm(o.placed_ts), 'l'),
+      td(o.direction === 'LONG' ? '做多 ↑' : '做空 ↓', 'l ' + (o.direction === 'LONG' ? 'up' : 'down')),
+      td(num(o.amount)), td(o.duration_min + 'm'), td(num(o.open_price)), td(num(o.close_price)), st,
+      td(['WON', 'LOST', 'TIE'].includes(o.status) ? signed(o.pnl) : '—', cls(o.pnl)),
+      td(o.strategy === 'manual' ? '手动' : o.strategy, 'l'), td(o.note || '', 'note'));
+    return tr;
+  }));
+}
+
+async function refresh() {
+  const notice = $('connection-error');
+  try {
+    const state = await api('/api/state');
+    if (state.exchange !== 'paper') throw new Error('模拟盘状态暂不可用');
+    render(state);
+    notice.classList.add('hidden');
+  } catch (error) {
+    if (!$('auth').classList.contains('hidden')) return;
+    notice.textContent = '控制台连接失败，请检查 SSH 隧道。';
+    notice.classList.remove('hidden');
+  }
+}
+
+document.querySelectorAll('button[data-dir]').forEach(b => b.onclick = async () => {
+  const dir = b.dataset.dir, amount = Number($('amt').value), duration_min = Number($('dur').value);
+  const body = { direction: dir, amount, duration_min };
+  b.disabled = true;
+  try {
+    say('o-msg', await api('/api/order', body));
+  } catch {
+    say('o-msg', { ok: false, message: '状态暂不可用，请先查看模拟订单记录。' });
+  } finally {
+    b.disabled = false;
+  }
+  refresh();
+});
+$('auto-btn').onclick = async () => {
+  const on = !(S && S.auto);
+  say('a-msg', await api('/api/auto', { on })); refresh();
+};
+$('kill-on').onclick = async () => { say('a-msg', await api('/api/kill', { on: true })); refresh(); };
+$('kill-off').onclick = async () => { say('a-msg', await api('/api/kill', { on: false })); refresh(); };
+$('halt-clear').onclick = async () => { const r = await api('/api/halt/clear', {}); if (!r.ok) alert(r.message); refresh(); };
+$('pw-go').onclick = async () => {
+  const r = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: $('pw').value }) });
+  if (r.ok) { $('pw').value = ''; $('pw-msg').textContent = ''; refresh(); } else $('pw-msg').textContent = '密码错误';
+};
+$('pw').onkeydown = e => { if (e.key === 'Enter') $('pw-go').click(); };
+
+refresh(); setInterval(refresh, 2000);
+</script>
+</body>
+</html>

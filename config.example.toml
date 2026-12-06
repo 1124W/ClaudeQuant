@@ -1,0 +1,52 @@
+# 复制为 config.toml 后修改。所有项都有默认值，未知项会直接报错。
+
+[general]
+db_path = "data/ecquant.db"
+poll_seconds = 2.0
+max_signal_age_sec = 10.0      # K 线收盘超过这么久才看到的信号直接丢弃
+
+[market]
+base_url = "https://fapi.binance.com"   # 行情源：币安 U 本位合约公开 K 线
+klines_path = "/fapi/v1/klines"
+# fapi.binance.com 无法访问时，改用现货公开镜像（价格与合约有少量基差）：
+# base_url = "https://data-api.binance.vision"
+# klines_path = "/api/v3/klines"
+
+[exchange]
+payout_ratio = 0.85            # 模拟净回报率。盈亏平衡胜率为 1 / (1 + 净回报率)
+tie_is_loss = true             # 回测/模拟盘：平局按亏损算（保守）
+paper_balance = 1000.0         # 回测/模拟盘起始资金
+
+[contract]
+symbol = "BTCUSDT"
+duration_min = 30              # 自动模拟策略使用 10 或 30 分钟
+
+[strategy]
+name = "mfpi"                  # python -m ecquant strategies 查看全部
+[strategy.params]
+level = "l2"                   # l1/l2/l3/l4 = 评分阈值 0.55/0.60/0.70/0.80
+guard = false                  # true = 加波动冲击与逆势过滤
+# 其他内置策略示例：name = "rsi_reversion"，params: period = 14, oversold = 25, overbought = 75
+
+[sizing]
+mode = "fixed"                 # fixed | martingale | kelly
+base_amount = 5.0
+ladder = [5.0, 10.0, 20.0]     # 仅 martingale 使用
+kelly_fraction = 0.25          # 仅 kelly 使用
+min_amount = 5.0
+max_amount = 50.0
+
+[risk]
+max_order_amount = 50.0
+daily_loss_limit = 50.0        # 当日亏损达到后停止开新单（UTC 日）
+daily_max_orders = 50
+max_consecutive_losses = 4     # 连亏这么多单后进入冷却
+cooldown_min = 60
+max_open_orders = 1
+min_balance = 0.0              # 下单后余额不得低于此值
+trading_hours = []             # UTC 时段，如 ["00:00-08:00", "12:00-20:00"]；空 = 全天
+kill_switch_file = "data/STOP" # 创建这个文件即可立刻停止开新单
+
+[web]
+host = "127.0.0.1"             # 远程访问使用 SSH 转发
+port = 8080
