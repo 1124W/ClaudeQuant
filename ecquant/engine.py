@@ -45,7 +45,9 @@ class Engine:
         now = self.clock_ms()
         pending = store.by_status([OrderStatus.OPEN, OrderStatus.UNKNOWN], exchange.name)
         unknown = [o for o in pending if o.status is OrderStatus.UNKNOWN]
-        risk.restore(now, store.since(now - now % DAY_MS, exchange.name), len(pending))
+        history = sorted((o for o in store.all() if o.exchange == exchange.name and o.settled),
+                         key=lambda o: o.expire_ts)
+        risk.restore(now, store.since(now - now % DAY_MS, exchange.name), len(pending), history)
         if unknown:
             self.halt(f"台账中有 {len(unknown)} 笔结果不明的订单（id: "
                       f"{[o.id for o in unknown]}），请到交易所核对后用 resolve 命令处理")

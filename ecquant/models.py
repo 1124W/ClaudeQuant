@@ -30,6 +30,9 @@ class Candle:
     low: float
     close: float
     volume: float = 0.0
+    quote_volume: float = 0.0     # 成交额（USDT）
+    trades: int = 0               # 成交笔数
+    taker_buy_volume: float = 0.0  # 主动买入成交量（与 volume 同单位）
 
 
 @dataclass(frozen=True)

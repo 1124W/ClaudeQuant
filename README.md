@@ -25,6 +25,54 @@ python -m ecquant backtest --config config.toml --data data/btc-1m.csv
 
 策略和资金参数见 `config.example.toml`。独立引擎命令 `python -m ecquant run --config config.toml` 可在控制台停止后使用，运行期间会按策略开模拟单。
 
+## AQT 选择性预测策略（10 / 30 分钟，BTC / ETH）
+
+依据 Hao, Chen, Qi (2026)《Coverage-Constrained Selective Prediction for Short-Horizon
+Cryptocurrency Event Contracts via Adaptive Quantile Thresholds》，*Algorithms* 19(8):704。
+论文只做了 5 / 10 分钟，这里按同一框架训练了 10 / 30 分钟。思路是不预测每一分钟，
+只在模型最有把握的极少数分钟出手：
+
+1. **打分**：5 个种子的 LightGBM 平均，输出下一段时间上涨的概率 p。特征 49 个，
+   只用 1 分钟 K 线（价格行为、主动买卖不平衡、笔数、时间），见 `ecquant/aqt/features.py`。
+2. **自适应分位数阈值**（论文 Algorithm 1）：每个 UTC 日用前 ℓ 天全部评分的 q / 1-q
+   分位数作当天阈值，p 高于上阈值做多、低于下阈值做空。阈值跟着评分分布走，
+   固定阈值（如 0.55）在评分漂移后成交量会差几十倍。
+3. **覆盖率约束选参**（Algorithm 2）：在 ℓ ∈ {14, 28} 天 × 30 档 q 上模拟，
+   只保留日均 10~12 单的组合，取胜率最高者；没有可行组合就不部署。
+4. **并发上限**（Algorithm 3）：最多 5 单同时持有、每分钟最多开 1 单，满仓信号丢弃。
+
+### 过滤与风控
+
+| 层 | 规则 | 位置 |
+|---|---|---|
+| 信号过滤 | 最近 60 分钟有数据缺口不出信号 | `aqt/policy.py` |
+| 信号过滤 | 波动状态（60 分钟 / 7 天波动比）、冲击度（5 / 60 分钟）各分三档，验证集胜率低于盈亏平衡的档禁用 | `aqt/policy.py` |
+| 下单风控 | 同时持仓 ≤ 5、日内 ≤ 24 单（评分突变时的速率上限）、单笔上限、日亏损上限、连亏冷却、交易时段、急停文件 | `risk.py` |
+| 熔断 | 累计已实现回撤达到 `max_drawdown` 停止开新单 | `risk.py` |
+| 熔断 | SPRT 序贯检验：实时胜率的证据倾向「没有优势」时暂停 `edge_pause_min` 分钟 | `risk.py` |
+
+推荐参数见 `config.aqt.example.toml`。训练报告与样本外结果见 [docs/aqt-report.md](docs/aqt-report.md)。
+
+```powershell
+pip install -r requirements-aqt.txt
+Copy-Item config.aqt.example.toml config.toml
+python -m ecquant web --config config.toml
+```
+
+自动策略启动时会拉取约 4.4 万根 1 分钟 K 线（ℓ=28 天的评分历史），首次需要几十秒。
+
+### 重新训练
+
+```powershell
+python -m ecquant download-vision --symbol BTCUSDT --start 2023-06-01 --out data/BTCUSDT-1m.csv
+python -m ecquant download-vision --symbol ETHUSDT --start 2023-06-01 --out data/ETHUSDT-1m.csv
+python -m ecquant train-aqt --data data/BTCUSDT-1m.csv --symbol BTCUSDT --horizon 30 --val-start 2025-07-01 --test-start 2026-04-01 --out data/models/btcusdt_30m.json.gz
+python -m ecquant train-aqt --data data/ETHUSDT-1m.csv --symbol ETHUSDT --horizon 30 --pool BTCUSDT=data/BTCUSDT-1m.csv --val-start 2025-07-01 --test-start 2026-04-01 --out data/models/ethusdt_30m.json.gz
+```
+
+在 `[strategy.params]` 里写 `model = "data/models/btcusdt_30m.json.gz"` 即可使用。没有 lightgbm 时加 `--model logreg`。
+用 `backtest` 命令回测时，AQT 需要阈值历史，`--start` 之前至少保留 ℓ+1 天数据做预热。
+
 ## Linux
 
 `deploy/claudequant.service` 使用独立的 systemd 服务，程序目录为 `/opt/claudequant/current`。服务配置置于 `/etc/claudequant/config.toml`，数据库与急停文件置于服务状态目录 `/var/lib/claudequant`。运行控制台的用户需能读取配置，程序只监听本机。

@@ -31,8 +31,7 @@ class MarketData:
         status, data = self.http.request("GET", self.base_url + self.klines_path, params=params)
         if status != 200 or not isinstance(data, list):
             raise RuntimeError(f"K 线请求失败 (HTTP {status}): {str(data)[:200]}")
-        return [Candle(int(r[0]), float(r[1]), float(r[2]), float(r[3]), float(r[4]), float(r[5]))
-                for r in data]
+        return [parse_kline_row(r) for r in data]
 
     def closed_candles(self, symbol: str, limit: int, now_ms: int) -> List[Candle]:
         """最近 limit 根已收盘的 1 分钟 K 线（剔除尚未走完的当前这根）。"""
@@ -70,17 +69,40 @@ class MarketData:
         return out
 
 
+def parse_kline_row(r) -> Candle:
+    """币安 K 线数组（REST 与 data.binance.vision 归档格式相同）-> Candle。
+
+    字段: 开盘时间, 开, 高, 低, 收, 成交量, 收盘时间, 成交额, 笔数, 主动买入量, ...
+    现货归档 2025 年起时间戳为微秒，这里统一成毫秒。
+    """
+    ts = int(r[0])
+    if ts > 10 ** 14:
+        ts //= 1000
+    extra = len(r) > 9
+    return Candle(ts, float(r[1]), float(r[2]), float(r[3]), float(r[4]), float(r[5]),
+                  float(r[7]) if extra else 0.0, int(float(r[8])) if extra else 0,
+                  float(r[9]) if extra else 0.0)
+
+
+CSV_FIELDS = ["ts", "open", "high", "low", "close", "volume", "quote_volume", "trades",
+              "taker_buy_volume"]
+
+
 def save_csv(path: str, candles: List[Candle]) -> None:
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["ts", "open", "high", "low", "close", "volume"])
+        w.writerow(CSV_FIELDS)
         for c in candles:
-            w.writerow([c.ts, c.open, c.high, c.low, c.close, c.volume])
+            w.writerow([c.ts, c.open, c.high, c.low, c.close, c.volume, c.quote_volume,
+                        c.trades, c.taker_buy_volume])
 
 
 def load_csv(path: str) -> List[Candle]:
+    """读取 save_csv 写出的文件；旧格式（只有 OHLCV）也能读，缺的列记为 0。"""
     with open(path, "r", newline="", encoding="utf-8") as f:
         return [Candle(int(r["ts"]), float(r["open"]), float(r["high"]), float(r["low"]),
-                       float(r["close"]), float(r.get("volume") or 0))
+                       float(r["close"]), float(r.get("volume") or 0),
+                       float(r.get("quote_volume") or 0), int(float(r.get("trades") or 0)),
+                       float(r.get("taker_buy_volume") or 0))
                 for r in csv.DictReader(f)]

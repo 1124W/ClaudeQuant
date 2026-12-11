@@ -1,0 +1,53 @@
+# AQT 选择性预测策略的模拟盘配置。复制为 config.toml 后修改。
+# 自带模型：BTCUSDT / ETHUSDT × 10 / 30 分钟（ecquant/model_data/aqt/），换品种或时长只改 [contract]。
+# 需要 numpy 与 pandas：pip install -r requirements-aqt.txt
+
+[general]
+db_path = "data/ecquant.db"
+poll_seconds = 2.0
+max_signal_age_sec = 10.0
+
+[market]
+base_url = "https://fapi.binance.com"
+klines_path = "/fapi/v1/klines"
+
+[exchange]
+payout_ratio = 0.80            # 与训练时一致；实际赔率低于报告里的「盈亏平衡赔率」就不要做
+tie_is_loss = true
+paper_balance = 1000.0
+
+[contract]
+symbol = "BTCUSDT"
+duration_min = 10              # 10 或 30
+
+[strategy]
+name = "aqt"
+[strategy.params]
+filters = true                 # 波动状态 / 冲击度过滤（在验证集上标定）；false = 只用分位数阈值
+# model = "path/to/your_model.json.gz"   # 默认按品种和时长取自带模型
+
+[sizing]
+mode = "fixed"                 # 选择性预测的优势很薄，不要用马丁
+base_amount = 5.0              # 约为资金的 0.5%；论文设定下同时最多 5 单
+min_amount = 5.0
+max_amount = 5.0
+
+[risk]
+max_order_amount = 10.0
+max_open_orders = 5            # 论文 Algorithm 3 的并发上限 C
+daily_max_orders = 24          # 速率上限：约为目标日均 10~12 单的 2 倍，评分分布突变时不会狂开单
+daily_loss_limit = 60.0        # 约 12 单本金
+max_consecutive_losses = 12    # 信号成簇出现，连亏 4~5 单很常见，阈值太小会频繁误停
+cooldown_min = 120
+max_drawdown = 250.0           # 累计已实现回撤熔断，约 50 单本金；触发后需人工检查
+edge_p1 = 0.585                # SPRT：预期胜率（取模型报告里验证/测试胜率中较低者，略打折）
+edge_alpha = 0.05
+edge_beta = 0.05
+edge_pause_min = 1440          # 判定优势消失后暂停一天再重新检验
+min_balance = 0.0
+trading_hours = []
+kill_switch_file = "data/STOP"
+
+[web]
+host = "127.0.0.1"
+port = 8080

@@ -59,6 +59,11 @@ class RiskConfig:
     min_balance: float = 0.0
     trading_hours: List[str] = field(default_factory=list)   # UTC，如 ["00:00-08:00"]
     kill_switch_file: str = "data/STOP"
+    max_drawdown: float = 0.0          # 累计已实现盈亏从峰值回撤达到该金额后停止开新单；0 = 关闭
+    edge_p1: float = 0.0               # SPRT 优势检验：预期胜率（如模型验证胜率）；0 = 关闭
+    edge_alpha: float = 0.05           # 误判「没有优势」的概率上限
+    edge_beta: float = 0.05            # 漏判「没有优势」的概率上限
+    edge_pause_min: int = 1440         # 检验判定优势消失后暂停的分钟数
 
 
 @dataclass

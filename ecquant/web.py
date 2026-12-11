@@ -46,7 +46,7 @@ class App:
         strategy = build_strategy(cfg.strategy.name, cfg.contract.symbol,
                                   cfg.contract.duration_min, cfg.strategy.params)
         self.engine = Engine(exchange, self.market, strategy,
-                             build_sizer(cfg.sizing, settings.payout_ratio), RiskManager(cfg.risk),
+                             build_sizer(cfg.sizing, settings.payout_ratio), RiskManager(cfg.risk, settings.payout_ratio),
                              self.store, settings.payout_ratio, cfg.general.poll_seconds,
                              cfg.general.max_signal_age_sec, clock_ms=self.clock_ms)
         self.lock = threading.RLock()

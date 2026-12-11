@@ -141,3 +141,9 @@ def build_strategy(name: str, symbol: str, duration_min: int, params: dict) -> S
 
 
 from . import mfpi  # noqa: E402,F401  注册 MFPI 策略（放在末尾避免循环导入）
+
+try:  # AQT 需要 numpy 和 pandas；没装时其他策略照常可用
+    from .aqt import strategy as _aqt  # noqa: E402,F401
+except ModuleNotFoundError as _e:  # pragma: no cover - 取决于环境
+    if _e.name not in ("numpy", "pandas"):
+        raise

@@ -50,11 +50,45 @@ def cmd_backtest(args):
         end = _parse_time(args.end)
         candles = [c for c in candles if c.ts < end]
     res = run_backtest(candles, _strategy(cfg), build_sizer(cfg.sizing, cfg.exchange.payout_ratio),
-                       RiskManager(cfg.risk), cfg.exchange.payout_ratio, cfg.exchange.tie_is_loss,
+                       RiskManager(cfg.risk, cfg.exchange.payout_ratio), cfg.exchange.payout_ratio, cfg.exchange.tie_is_loss,
                        cfg.exchange.paper_balance, trade_from_ms=start)
     print(f"策略 {cfg.strategy.name} {cfg.strategy.params}，{cfg.contract.symbol} "
           f"{cfg.contract.duration_min} 分钟，仓位 {cfg.sizing.mode}")
     print(res.report())
+
+
+def cmd_download_vision(args):
+    from datetime import date, timedelta
+    from .vision import download_klines, parse_date
+    end = parse_date(args.end, date.today() - timedelta(days=1))
+    start = parse_date(args.start, end - timedelta(days=args.days))
+    print(f"从 data.binance.vision 下载 {args.symbol} {start} ~ {end} 1m K 线 ...")
+    candles = download_klines(args.symbol, start, end, args.market, args.cache)
+    save_csv(args.out, candles)
+    print(f"已保存 {len(candles)} 根到 {args.out}")
+
+
+def cmd_train_aqt(args):
+    from .aqt import train
+    candles = load_csv(args.data)
+    pool = []
+    for item in args.pool or []:
+        sym, _, path = item.partition("=")
+        if not path:
+            raise ValueError("--pool 格式为 SYMBOL=文件路径")
+        pool.append((sym.upper(), load_csv(path)))
+    result = train.run(candles, args.symbol.upper(), args.horizon, args.val_start, args.test_start,
+                       payout=args.payout, capacity=args.capacity,
+                       band=(args.min_per_day, args.max_per_day), kind=args.model, pool=pool,
+                       refit=not args.no_refit, threads=args.threads,
+                       filter_margin=args.filter_margin)
+    train.save(result, args.out)
+    text = train.report(result)
+    print(text)
+    if args.report:
+        with open(args.report, "a", encoding="utf-8") as f:
+            f.write(text + "\n\n")
+    print(f"模型已保存到 {args.out}")
 
 
 def cmd_run(args):
@@ -101,6 +135,36 @@ def main(argv=None):
     backtest.add_argument("--start", default="")
     backtest.add_argument("--end", default="")
     backtest.set_defaults(fn=cmd_backtest)
+
+    vision = sub.add_parser("download-vision", help="从 data.binance.vision 批量下载 1m K 线")
+    vision.add_argument("--symbol", default="BTCUSDT")
+    vision.add_argument("--start", default="", help="起始日期 YYYY-MM-DD（UTC）")
+    vision.add_argument("--end", default="", help="结束日期（含），默认昨天")
+    vision.add_argument("--days", type=int, default=365, help="未给 --start 时向前取的天数")
+    vision.add_argument("--market", default="um", choices=["um", "spot"])
+    vision.add_argument("--cache", default="data/vision-cache")
+    vision.add_argument("--out", default="data/BTCUSDT-1m.csv")
+    vision.set_defaults(fn=cmd_download_vision)
+
+    tr = sub.add_parser("train-aqt", help="训练并评估 AQT 选择性预测模型")
+    tr.add_argument("--data", required=True, help="download/download-vision 生成的 CSV")
+    tr.add_argument("--symbol", default="BTCUSDT")
+    tr.add_argument("--horizon", type=int, default=10, help="到期分钟数，如 10 或 30")
+    tr.add_argument("--val-start", required=True, help="验证集起始日期（UTC）")
+    tr.add_argument("--test-start", required=True, help="测试集起始日期（UTC）")
+    tr.add_argument("--payout", type=float, default=0.8, help="净回报率，赢一单得 payout 倍本金")
+    tr.add_argument("--capacity", type=int, default=5, help="同时持有上限 C")
+    tr.add_argument("--min-per-day", type=float, default=10.0)
+    tr.add_argument("--max-per-day", type=float, default=12.0)
+    tr.add_argument("--model", default="lgbm", choices=["lgbm", "logreg"])
+    tr.add_argument("--pool", action="append", help="合并训练的其他品种，SYMBOL=CSV，可重复")
+    tr.add_argument("--no-refit", action="store_true", help="测试前不在训练+验证上重训")
+    tr.add_argument("--filter-margin", type=float, default=0.0,
+                    help="过滤档位需高于盈亏平衡多少才保留")
+    tr.add_argument("--threads", type=int, default=0)
+    tr.add_argument("--out", required=True, help="模型 JSON 输出路径")
+    tr.add_argument("--report", default="", help="把 Markdown 报告追加到这个文件")
+    tr.set_defaults(fn=cmd_train_aqt)
 
     run = sub.add_parser("run", help="运行模拟引擎")
     run.add_argument("--config", default="config.toml")
