@@ -186,9 +186,11 @@ class StrategyTest(unittest.TestCase):
         batch = strat.batch_signals(self.candles)
         self.assertGreater(sum(s is not None for s in batch), 0)
         live = build_strategy("aqt", "BTCUSDT", 10, {"model": self.path})
-        start = len(self.candles) - 150
+        # 实盘逐根需要完整的 ℓ 天评分历史，取最后一个批量信号前后各 60 根逐根对照
+        last = max(i for i, sig in enumerate(batch) if sig is not None)
+        self.assertGreater(last, live.lookback)
         hits = 0
-        for k in range(start, len(self.candles)):
+        for k in range(last - 60, min(last + 60, len(self.candles))):
             got = live.on_bar(self.candles[:k + 1])
             want = batch[k]
             self.assertEqual(got is None, want is None, k)
