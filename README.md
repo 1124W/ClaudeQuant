@@ -71,6 +71,9 @@ python -m ecquant web --config config.toml
 测试期（2026-04-01 ~ 2026-12-09）样本外胜率：BTC 10m 57.4%、ETH 10m 60.3%、BTC 30m 59.4%、ETH 30m 59.5%
 （赔率 0.8 时盈亏平衡 55.6%）。BTC 10m 的置信下界没有越过盈亏平衡，其余三个显著。
 
+滚动重训回测（每季度重训，2025Q1 ~ 2026Q4）：四个模型 8 个季度全部高于盈亏平衡，合计胜率 59.1% ~ 61.4%，
+都好于只训练一次。实盘应按季度重训，见 [docs/aqt-walkforward.md](docs/aqt-walkforward.md)。
+
 ### 重新训练
 
 一条命令下载数据并复现四个模型（报告写到 `data/models/report.md`）：

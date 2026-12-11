@@ -147,6 +147,11 @@ python -m ecquant backtest --config config.toml --data data/ETHUSDT-1m.csv --sta
 
 ![测试期累计盈亏](../../docs/aqt-equity.png)
 
+**滚动重训（每季度重训 + 重新选参，2025Q1 ~ 2026Q4 共 8 个季度）**：四个模型无过滤时每个季度都高于盈亏平衡，
+合计胜率 BTC 10m 60.0%、ETH 10m 61.4%、BTC 30m 59.1%、ETH 30m 60.1%，2026 年 4 ~ 12 月都好于只训练一次。
+结论是**按季度用最新数据重训**，且状态过滤器默认关闭。详见 [docs/aqt-walkforward.md](../../docs/aqt-walkforward.md)，
+复现命令 `python -m ecquant walkforward-aqt ...`。
+
 逐月结果、过滤器档位统计、风控回测对比见 [docs/aqt-report.md](../../docs/aqt-report.md)。
 
 ## 与论文的差异和局限

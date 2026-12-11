@@ -23,7 +23,7 @@ duration_min = 10              # 10 或 30
 [strategy]
 name = "aqt"
 [strategy.params]
-filters = true                 # 波动状态 / 冲击度过滤（在验证集上标定）；false = 只用分位数阈值
+filters = false                # 波动状态 / 冲击度过滤。滚动重训回测中没有稳定收益（docs/aqt-walkforward.md），默认关闭
 # model = "path/to/your_model.json.gz"   # 默认按品种和时长取自带模型
 
 [sizing]
