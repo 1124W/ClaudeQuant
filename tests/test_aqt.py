@@ -313,5 +313,106 @@ class WalkForwardTest(unittest.TestCase):
         self.assertIn("1/1 个测试段", text)
 
 
+class StdlibInferTest(unittest.TestCase):
+    """aqt_infer.py（纯标准库）与训练端 pandas / lightgbm / numpy 逐项对齐。"""
+
+    def _bars(self, candles):
+        from ecquant.aqt import aqt_infer as I
+        return [I.Bar(c.ts, c.open, c.high, c.low, c.close, c.volume, c.trades, c.taker_buy_volume)
+                for c in candles]
+
+    def test_features_match_pandas(self):
+        from ecquant.aqt import aqt_infer as I
+        candles = walk(3200, seed=7)
+        del candles[2000:2004]                                # 缺口 -> 补齐 K 线
+        candles[2500] = Candle(candles[2500].ts, *[candles[2500].close] * 4, 0.0, 0.0, 0, 0.0)
+        self.assertEqual(I.FEATURES, F.feature_names())
+        df = F.fill_gaps(F.candles_to_frame(candles))
+        ref = F.build_features(df)
+        X = ref[F.feature_names()].to_numpy(np.float32)
+        bars = I.fill_gaps(self._bars(candles))
+        self.assertEqual(len(bars), len(df))
+        for i, f, ex in I.feature_rows(bars, start=1400):
+            self.assertEqual(ex["ready"], bool(ref["ready"].iloc[i]))
+            self.assertEqual(ex["f_gap"], int(ref["f_gap"].iloc[i]))
+            for name, a, b in zip(I.FEATURES, f, X[i]):
+                if np.isnan(b):
+                    self.assertTrue(a != a, (i, name))
+                else:
+                    self.assertLessEqual(abs(a - float(b)), 1e-6 * max(1.0, abs(float(b))), (i, name))
+            for col in ("f_shock", "f_regime"):
+                b = ref[col].iloc[i]
+                if np.isnan(b):
+                    self.assertTrue(ex[col] != ex[col])
+                else:
+                    self.assertAlmostEqual(ex[col], b, delta=1e-6 * max(1.0, abs(b)))
+
+    def test_lightgbm_text_matches_lightgbm(self):
+        import lightgbm as lgb
+        from ecquant.aqt import aqt_infer as I
+        rng = np.random.default_rng(0)
+        X = rng.normal(size=(3000, 5))
+        y = (X[:, 0] - X[:, 2] + rng.normal(size=3000) > 0).astype(int)
+        params = {"objective": "binary", "num_leaves": 7, "min_data_in_leaf": 40, "verbosity": -1,
+                  "use_missing": False, "seed": 3}
+        bst = lgb.train(params, lgb.Dataset(X, y, feature_name=[f"x{i}" for i in range(5)]), 25)
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "model-3.txt")
+            bst.save_model(path)
+            mine = I.LightGBMText(path)
+        self.assertEqual(mine.feature_names, [f"x{i}" for i in range(5)])
+        got = np.array([mine.predict_proba(list(r)) for r in X[:500]])
+        np.testing.assert_allclose(got, bst.predict(X[:500]), atol=1e-12)
+        raw = np.array([mine.predict_raw(list(r)) for r in X[:500]])
+        np.testing.assert_allclose(raw, bst.predict(X[:500], raw_score=True), atol=1e-12)
+
+    def test_scorebook_matches_daily_thresholds(self):
+        from ecquant.aqt import aqt_infer as I
+        rng = np.random.default_rng(5)
+        ts = np.arange(40 * DAY, dtype=np.int64) * MINUTE_MS
+        keep = rng.random(len(ts)) > 0.02
+        ts, scores = ts[keep], rng.beta(5, 5, keep.sum())
+        q = 0.9961729408733538
+        ref = P.daily_thresholds(ts, scores, np.ones(len(ts), bool), 28, [q], 10, 1000)[q]
+        book = I.ScoreBook(28, 1 - q, 10, 1000, q_upper=q)
+        for t, s in zip(ts, scores):
+            book.add(int(t), float(s))
+        for day in range(0, 41):
+            self.assertEqual(book.thresholds(day), ref.get(day, (-math.inf, math.inf)), day)
+
+    def test_runner_capacity(self):
+        from ecquant.aqt import aqt_infer as I
+        run = I.Runner.__new__(I.Runner)
+        run.capacity, run.open_until, run.use_filters = 2, [], False
+
+        class _M:
+            horizon = 10
+            filters = {}
+
+            @staticmethod
+            def score(f):
+                return 0.99, []
+        run.model = _M()
+        run.book = I.ScoreBook(28, 0.01)
+        for d in range(12):                                   # 12 天、每天 50 个低分，共 600 < n_min
+            for k in range(50):
+                run.book.add(d * I.DAY_MS + k * MINUTE_MS, 0.5 + k * 1e-4)
+        start = 12 * I.DAY_MS
+        sides = []
+        for k in range(4):
+            extra = {"ts": start + k * MINUTE_MS, "ready": True, "f_gap": 0}
+            run.score_new = lambda bars, e=extra: [(e["ts"], 0.99, e)]
+            sides.append(run.on_bars([])["side"])
+        self.assertEqual(sides, [None] * 4)                    # 窗口评分不足 n_min=1000，不开单
+        run.book.n_min = 500
+        run.book._cache.clear()
+        sides = []
+        for k in range(4):
+            extra = {"ts": start + 100 * MINUTE_MS + k * MINUTE_MS, "ready": True, "f_gap": 0}
+            run.score_new = lambda bars, e=extra: [(e["ts"], 0.99, e)]
+            sides.append(run.on_bars([])["side"])
+        self.assertEqual(sides, ["LONG", "LONG", None, None])  # 并发上限 2
+
+
 if __name__ == "__main__":
     unittest.main()

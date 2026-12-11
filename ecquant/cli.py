@@ -116,6 +116,13 @@ def cmd_walkforward_aqt(args):
             f.write(text + "\n\n")
 
 
+def cmd_export_aqt(args):
+    from .aqt import export as E
+    if args.refit:
+        E.refit_boosters(args.boosters, args.data_dir)
+    E.build(args.out, args.boosters, data_dir=args.data_dir, seed_days=args.seed_days)
+
+
 def cmd_aqt_status(args):
     from datetime import datetime, timezone
     from .aqt.strategy import Aqt
@@ -236,6 +243,14 @@ def main(argv=None):
     wf.add_argument("--out", required=True, help="结果 JSON 输出路径")
     wf.add_argument("--report", default="", help="把 Markdown 报告追加到这个文件")
     wf.set_defaults(fn=cmd_walkforward_aqt)
+
+    ex = sub.add_parser("export-aqt", help="把 AQT 模型导出成纯标准库推理包（LightGBM 文本模型 + 种子评分 + 校验样本）")
+    ex.add_argument("--out", required=True, help="输出目录（同时生成同名 .zip）")
+    ex.add_argument("--boosters", required=True, help="LightGBM 文本模型目录（{SYM}_{H}m-model-{seed}.txt）")
+    ex.add_argument("--refit", action="store_true", help="先按打包模型的设置重训并保存文本模型（与打包模型逐位核对）")
+    ex.add_argument("--data-dir", default="data")
+    ex.add_argument("--seed-days", type=int, default=30)
+    ex.set_defaults(fn=cmd_export_aqt)
 
     st = sub.add_parser("aqt-status", help="查看 AQT 模型当前评分、当天阈值和是否出手")
     st.add_argument("--symbol", nargs="+", default=["BTCUSDT", "ETHUSDT"])
