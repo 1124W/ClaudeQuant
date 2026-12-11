@@ -112,7 +112,17 @@ python -m ecquant train-aqt --data data/ETHUSDT-1m.csv --symbol ETHUSDT --horizo
 
 单个模型训练约 5~10 分钟（4 核），内存峰值约 3 GB。
 
-### 4. 回测
+### 4. 查看实时状态
+
+不下单，只看四个模型当前评分、当天阈值、评分在回看窗口里的分位和过滤档位：
+
+```bash
+python -m ecquant aqt-status
+```
+
+`fapi.binance.com` 不可用时加 `--base-url https://data-api.binance.vision --klines-path /api/v3/klines`。
+
+### 5. 回测
 
 AQT 需要 ℓ 天的评分历史做阈值，`--start` 之前至少保留 ℓ + 1 天数据：
 
@@ -131,6 +141,11 @@ python -m ecquant backtest --config config.toml --data data/ETHUSDT-1m.csv --sta
 | ETH 10m | 2942 | 11.63 | 60.27% | [58.5%, 62.0%] | 1.4e-07 | +0.085 | 0.659 | 47.6 |
 | BTC 30m | 2657 | 10.50 | 59.35% | [57.5%, 61.2%] | 4.2e-05 | +0.068 | 0.685 | 48.8 |
 | ETH 30m | 2847 | 11.25 | 59.50% | [57.7%, 61.3%] | 1.2e-05 | +0.071 | 0.681 | 56.4 |
+
+**注意**：2026-09-07 之后四个模型的胜率都降到 55~56%，接近盈亏平衡，累计曲线基本走平（见报告里的分段表）。
+模型需要定期用最新数据重训，部署前先跑模拟盘确认。
+
+![测试期累计盈亏](../../docs/aqt-equity.png)
 
 逐月结果、过滤器档位统计、风控回测对比见 [docs/aqt-report.md](../../docs/aqt-report.md)。
 

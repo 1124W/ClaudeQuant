@@ -91,6 +91,33 @@ def cmd_train_aqt(args):
     print(f"模型已保存到 {args.out}")
 
 
+def cmd_aqt_status(args):
+    from datetime import datetime, timezone
+    from .aqt.strategy import Aqt
+    md = MarketData(args.base_url, klines_path=args.klines_path)
+    now = int(time.time() * 1000)
+    names = {"f_regime": "波动", "f_shock": "冲击"}
+    tiers = "低中高"
+    for sym in [s.upper() for s in args.symbol]:
+        strategies = [Aqt(sym, h) for h in args.horizon]
+        need = max(s.lookback for s in strategies)
+        print(f"拉取 {sym} 最近 {need} 根 1m K 线 ...")
+        candles = md.closed_candles(sym, need, now)
+        for st in strategies:
+            r = st.status(candles[-st.lookback:])
+            when = datetime.fromtimestamp((r["ts"] + 60_000) / 1000, tz=timezone.utc)
+            if r["score"] is None:
+                print(f"{sym} {st.duration_min:>2}m  最新 K 线未就绪（数据缺口或预热不足）")
+                continue
+            filt = "，".join(f"{names.get(k, k)}{tiers[v['tier']]}档{'' if v['allowed'] else '(禁用)'}"
+                            for k, v in r["filters"].items())
+            rank = f"{r['rank']:.2%}" if r["rank"] is not None else "-"
+            print(f"{sym} {st.duration_min:>2}m  {when:%m-%d %H:%M} UTC  价格 {r['close']:.2f}  "
+                  f"评分 {r['score']:.4f}  阈值 [{r['lo']:.4f}, {r['hi']:.4f}]  "
+                  f"窗口分位 {rank}（做多需 >= {r['q']:.2%}，做空需 <= {1 - r['q']:.2%}）  {filt}")
+            print(f"        -> {r['signal'] + ' ' + r['reason'] if r['signal'] else '不出手'}")
+
+
 def cmd_run(args):
     app = App(config_mod.load(args.config))
     app.engine.run()
@@ -165,6 +192,13 @@ def main(argv=None):
     tr.add_argument("--out", required=True, help="模型 JSON 输出路径")
     tr.add_argument("--report", default="", help="把 Markdown 报告追加到这个文件")
     tr.set_defaults(fn=cmd_train_aqt)
+
+    st = sub.add_parser("aqt-status", help="查看 AQT 模型当前评分、当天阈值和是否出手")
+    st.add_argument("--symbol", nargs="+", default=["BTCUSDT", "ETHUSDT"])
+    st.add_argument("--horizon", nargs="+", type=int, default=[10, 30])
+    st.add_argument("--base-url", default="https://fapi.binance.com")
+    st.add_argument("--klines-path", default="/fapi/v1/klines")
+    st.set_defaults(fn=cmd_aqt_status)
 
     run = sub.add_parser("run", help="运行模拟引擎")
     run.add_argument("--config", default="config.toml")

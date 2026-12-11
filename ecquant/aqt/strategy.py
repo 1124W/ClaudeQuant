@@ -57,6 +57,7 @@ class Aqt(Strategy):
             self.policy.filters = {}
         self.scores: Dict[int, float] = {}               # K 线开盘时间 -> 评分
         self._th: Dict[int, Tuple[float, float]] = {}    # UTC 日 -> (τ_lo, τ_hi)
+        self._last_filters: Optional[dict] = None
 
     @property
     def lookback(self) -> int:
@@ -139,10 +140,34 @@ class Aqt(Strategy):
                 del self._th[d]
         return self._th[day]
 
+    def status(self, candles: Sequence[Candle]) -> dict:
+        """当前评分、当天阈值、评分在回看窗口里的分位、过滤状态，以及是否出信号（用于展示）。"""
+        sig = self.on_bar(candles)
+        c = candles[-1]
+        score = self.scores.get(c.ts)
+        day = c.ts // DAY_MS
+        lo, hi = self.thresholds(day)
+        p = self.policy
+        window = np.array([s for t, s in self.scores.items()
+                           if day - p.lookback_days <= t // DAY_MS < day])
+        rank = float((window < score).mean()) if score is not None and len(window) else None
+        today = [t for t in self.scores if t // DAY_MS == day]
+        out = {"ts": c.ts, "close": c.close, "score": score, "lo": lo, "hi": hi, "rank": rank,
+               "q": p.q, "lookback_days": p.lookback_days, "window": len(window),
+               "signal": sig.direction.value if sig else None,
+               "reason": sig.reason if sig else "", "scored_today": len(today), "filters": {}}
+        row = self._last_filters
+        for col, spec in p.filters.items():
+            v = row.get(col, float("nan")) if row else float("nan")
+            b = 1 if v != v else int(v > spec["edges"][0]) + int(v > spec["edges"][1])
+            out["filters"][col] = {"value": v, "tier": b, "allowed": bool(spec["allowed"][b])}
+        return out
+
     def on_bar(self, candles: Sequence[Candle]) -> Optional[Signal]:
         if len(candles) <= F.WARMUP:
             return None
         row = self._update_scores(candles)
+        self._last_filters = row
         if row is None:
             return None
         c = candles[-1]
