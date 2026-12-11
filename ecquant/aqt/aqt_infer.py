@@ -619,9 +619,9 @@ def fetch_klines(symbol: str, start_ms: int, endpoint: str = FAPI_KLINES,
             if b.ts + MINUTE_MS <= now and b.ts < end_ms:
                 out.append(b)
         nxt = Bar.from_binance(rows[-1]).ts + MINUTE_MS
-        if nxt <= t or len(rows) < 1500:
+        if nxt <= t:
             break
-        t = nxt
+        t = nxt                                  # 每页条数上限因接口而异（fapi 1500 / 现货 1000），翻到当前为止
     return out
 
 
