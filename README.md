@@ -2,6 +2,11 @@
 
 从 `ClaudeQuant.zip` 整理出的事件合约研究和模拟盘。保留 MFPI、RSI、动量、连续同色策略、历史回测、仓位与风控、SQLite 台账、手动模拟做多做空和自动策略。网页默认关闭自动策略。
 
+新增 **AQT 选择性预测策略**（BTC / ETH，10 / 30 分钟），复现论文 Hao, Chen, Qi (2026)，
+*Algorithms* 19(8):704，[doi:10.3390/a19080704](https://doi.org/10.3390/a19080704)，
+带信号过滤、回撤熔断和 SPRT 优势检验。用法和训练见 [ecquant/aqt/README.md](ecquant/aqt/README.md)，
+样本外结果见 [docs/aqt-report.md](docs/aqt-report.md)。
+
 模拟盘读取币安公开 1 分钟 K 线，按金额、方向和 10 或 30 分钟到期规则在本地结算。开仓与结算参考对应分钟的开盘价，净回报率使用配置文件中的模拟参数。交易所扫码登录、会话凭证和真实下单接口未收录。
 
 ## 本地启动和测试
@@ -27,8 +32,10 @@ python -m ecquant backtest --config config.toml --data data/btc-1m.csv
 
 ## AQT 选择性预测策略（10 / 30 分钟，BTC / ETH）
 
-依据 Hao, Chen, Qi (2026)《Coverage-Constrained Selective Prediction for Short-Horizon
-Cryptocurrency Event Contracts via Adaptive Quantile Thresholds》，*Algorithms* 19(8):704。
+依据 Zehui Hao, Hang Chen, Rui Qi. *Coverage-Constrained Selective Prediction for Short-Horizon
+Cryptocurrency Event Contracts via Adaptive Quantile Thresholds.* Algorithms 2026, 19(8), 704.
+DOI [10.3390/a19080704](https://doi.org/10.3390/a19080704)，原文 <https://www.mdpi.com/1999-4893/19/8/704>。
+本实现为按论文公开描述的独立复现，非作者官方代码。
 论文只做了 5 / 10 分钟，这里按同一框架训练了 10 / 30 分钟。思路是不预测每一分钟，
 只在模型最有把握的极少数分钟出手：
 
@@ -61,17 +68,20 @@ python -m ecquant web --config config.toml
 
 自动策略启动时会拉取约 4.4 万根 1 分钟 K 线（ℓ=28 天的评分历史），首次需要几十秒。
 
+测试期（2026-04-01 ~ 2026-12-09）样本外胜率：BTC 10m 57.4%、ETH 10m 60.3%、BTC 30m 59.4%、ETH 30m 59.5%
+（赔率 0.8 时盈亏平衡 55.6%）。BTC 10m 的置信下界没有越过盈亏平衡，其余三个显著。
+
 ### 重新训练
 
-```powershell
-python -m ecquant download-vision --symbol BTCUSDT --start 2023-06-01 --out data/BTCUSDT-1m.csv
-python -m ecquant download-vision --symbol ETHUSDT --start 2023-06-01 --out data/ETHUSDT-1m.csv
-python -m ecquant train-aqt --data data/BTCUSDT-1m.csv --symbol BTCUSDT --horizon 30 --val-start 2025-07-01 --test-start 2026-04-01 --out data/models/btcusdt_30m.json.gz
-python -m ecquant train-aqt --data data/ETHUSDT-1m.csv --symbol ETHUSDT --horizon 30 --pool BTCUSDT=data/BTCUSDT-1m.csv --val-start 2025-07-01 --test-start 2026-04-01 --out data/models/ethusdt_30m.json.gz
+一条命令下载数据并复现四个模型（报告写到 `data/models/report.md`）：
+
+```bash
+pip install -r requirements-aqt.txt
+bash scripts/train_aqt_all.sh
 ```
 
-在 `[strategy.params]` 里写 `model = "data/models/btcusdt_30m.json.gz"` 即可使用。没有 lightgbm 时加 `--model logreg`。
-用 `backtest` 命令回测时，AQT 需要阈值历史，`--start` 之前至少保留 ℓ+1 天数据做预热。
+单模型训练、回测和参数说明见 [ecquant/aqt/README.md](ecquant/aqt/README.md)。没有 lightgbm 时 `train-aqt` 加 `--model logreg`。
+用 `backtest` 回测 AQT 时，`--start` 之前至少保留 ℓ+1 天数据做阈值预热。
 
 ## Linux
 

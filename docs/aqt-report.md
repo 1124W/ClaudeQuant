@@ -1,6 +1,8 @@
 # AQT 训练与样本外评估报告
 
-依据 Hao, Chen, Qi (2026) *Algorithms* 19(8):704 的自适应分位数阈值框架，在币安 U 本位合约
+依据 Zehui Hao, Hang Chen, Rui Qi, *Coverage-Constrained Selective Prediction for Short-Horizon
+Cryptocurrency Event Contracts via Adaptive Quantile Thresholds*, Algorithms 2026, 19(8), 704
+（[doi:10.3390/a19080704](https://doi.org/10.3390/a19080704)）的自适应分位数阈值框架，在币安 U 本位合约
 1 分钟 K 线（data.binance.vision，2023-06-01 ~ 2026-12-09）上训练 BTC / ETH × 10 / 30 分钟四个模型。
 
 - 切分：训练 2023-06-01 ~ 2025-06-30；验证 2025-07-01 ~ 2026-03-31（选 ℓ/q、标定过滤器）；
