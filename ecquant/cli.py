@@ -91,6 +91,31 @@ def cmd_train_aqt(args):
     print(f"模型已保存到 {args.out}")
 
 
+def cmd_walkforward_aqt(args):
+    import json
+    import os
+    from .aqt import walkforward
+    candles = load_csv(args.data)
+    pool = []
+    for item in args.pool or []:
+        sym, _, path = item.partition("=")
+        if not path:
+            raise ValueError("--pool 格式为 SYMBOL=文件路径")
+        pool.append((sym.upper(), load_csv(path)))
+    result = walkforward.run(candles, args.symbol.upper(), args.horizon, args.first_test,
+                             args.step_months, args.val_months, args.payout, args.capacity,
+                             (args.min_per_day, args.max_per_day), args.model, pool, args.threads,
+                             args.filter_margin)
+    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
+    with open(args.out, "w", encoding="utf-8") as f:
+        json.dump(result, f, ensure_ascii=False)
+    text = walkforward.report(result)
+    print(text)
+    if args.report:
+        with open(args.report, "a", encoding="utf-8") as f:
+            f.write(text + "\n\n")
+
+
 def cmd_aqt_status(args):
     from datetime import datetime, timezone
     from .aqt.strategy import Aqt
@@ -192,6 +217,25 @@ def main(argv=None):
     tr.add_argument("--out", required=True, help="模型 JSON 输出路径")
     tr.add_argument("--report", default="", help="把 Markdown 报告追加到这个文件")
     tr.set_defaults(fn=cmd_train_aqt)
+
+    wf = sub.add_parser("walkforward-aqt", help="AQT 滚动重训回测（定期重训 + 重新选参）")
+    wf.add_argument("--data", required=True)
+    wf.add_argument("--symbol", default="BTCUSDT")
+    wf.add_argument("--horizon", type=int, default=10)
+    wf.add_argument("--first-test", required=True, help="第一个测试段起始日期（月初）")
+    wf.add_argument("--step-months", type=int, default=3, help="重训间隔（月）")
+    wf.add_argument("--val-months", type=int, default=6, help="选参用的验证期长度（月）")
+    wf.add_argument("--payout", type=float, default=0.8)
+    wf.add_argument("--capacity", type=int, default=5)
+    wf.add_argument("--min-per-day", type=float, default=10.0)
+    wf.add_argument("--max-per-day", type=float, default=12.0)
+    wf.add_argument("--model", default="lgbm", choices=["lgbm", "logreg"])
+    wf.add_argument("--pool", action="append", help="合并训练的其他品种，SYMBOL=CSV，可重复")
+    wf.add_argument("--filter-margin", type=float, default=0.0)
+    wf.add_argument("--threads", type=int, default=0)
+    wf.add_argument("--out", required=True, help="结果 JSON 输出路径")
+    wf.add_argument("--report", default="", help="把 Markdown 报告追加到这个文件")
+    wf.set_defaults(fn=cmd_walkforward_aqt)
 
     st = sub.add_parser("aqt-status", help="查看 AQT 模型当前评分、当天阈值和是否出手")
     st.add_argument("--symbol", nargs="+", default=["BTCUSDT", "ETHUSDT"])

@@ -293,5 +293,25 @@ class PackagedModelTest(unittest.TestCase):
                 RiskManager(cfg.risk, cfg.exchange.payout_ratio)
 
 
+class WalkForwardTest(unittest.TestCase):
+    def test_add_months_and_report(self):
+        from datetime import date
+        from ecquant.aqt import walkforward as W
+        self.assertEqual(W.add_months(date(2025, 11, 1), 3), date(2026, 2, 1))
+        self.assertEqual(W.add_months(date(2025, 3, 1), -6), date(2024, 9, 1))
+        m = {"trades": 10, "per_day": 1.0, "win_rate": 0.6, "wilson_lo": 0.3, "wilson_hi": 0.85,
+             "pnl_units": 2.8, "p_value": 0.3, "max_dd_units": 2.0, "max_losing_streak": 2}
+        w = {"symbol": "BTCUSDT", "horizon": 10, "step_months": 3, "val_months": 6, "payout": 0.8,
+             "pooled_with": [], "pooled": m, "pooled_raw": m,
+             "folds": [{"test_start": "2025-01-01", "test_end": "2025-04-01", "deployed": True,
+                        "policy": {"lookback_days": 14, "q": 0.996}, "disabled": {"f_regime": [1]},
+                        "test": m, "raw": m},
+                       {"test_start": "2025-04-01", "test_end": "2025-07-01", "deployed": False}]}
+        text = W.report(w)
+        self.assertIn("波动中", text)
+        self.assertIn("不部署", text)
+        self.assertIn("1/1 个测试段", text)
+
+
 if __name__ == "__main__":
     unittest.main()
