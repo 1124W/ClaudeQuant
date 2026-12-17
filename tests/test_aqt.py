@@ -311,6 +311,12 @@ class WalkForwardTest(unittest.TestCase):
         self.assertIn("波动中", text)
         self.assertIn("不部署", text)
         self.assertIn("1/1 个测试段", text)
+        # 正好持平（425/765 = 5/9）不算高于盈亏平衡，即使四舍五入后的 win_rate 0.5556 > 1/1.8
+        tie = dict(m, trades=765, win_rate=0.5556, long=[200, 360], short=[225, 405])
+        self.assertFalse(W.beats_breakeven(tie, 1 / 1.8))
+        self.assertTrue(W.beats_breakeven(dict(tie, long=[201, 360]), 1 / 1.8))
+        w["folds"][0]["test"] = tie
+        self.assertIn("0/1 个测试段", W.report(w))
 
 
 class StdlibInferTest(unittest.TestCase):

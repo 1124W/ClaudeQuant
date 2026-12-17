@@ -110,7 +110,7 @@ python -m ecquant train-aqt --data data/ETHUSDT-1m.csv --symbol ETHUSDT --horizo
 `--model logreg` 不装 lightgbm 时用逻辑回归、`--no-refit` 测试前不重训、`--pool` 合并其他品种训练。
 在 `[strategy.params]` 写 `model = "data/models/ethusdt_30m.json.gz"` 即可让策略使用新模型。
 
-单个模型训练约 5~10 分钟（4 核），内存峰值约 3 GB。
+单个模型训练约 5~10 分钟（4 核）。内存峰值实测约 5.6 GB（ETH 模型合并了 BTC 数据；`walkforward-aqt`、`export-aqt --refit` 同量级），建议 8 GB 以上。
 
 ### 4. 查看实时状态
 
@@ -137,8 +137,8 @@ python -m ecquant backtest --config config.toml --data data/ETHUSDT-1m.csv --sta
 
 | 模型 | 单数 | 单/天 | 胜率 | Wilson 95% | 单侧 p | 每单位 EV | 盈亏平衡赔率 | 最大回撤(单位) |
 |---|---|---|---|---|---|---|---|---|
-| BTC 10m | 2577 | 10.19 | 57.39% | [55.5%, 59.3%] | 0.031 | +0.033 | 0.742 | 52.8 |
-| ETH 10m | 2942 | 11.63 | 60.27% | [58.5%, 62.0%] | 1.4e-07 | +0.085 | 0.659 | 47.6 |
+| BTC 10m | 2577 | 10.19 | 57.39% | [55.5%, 59.3%] | 0.032 | +0.033 | 0.742 | 52.8 |
+| ETH 10m | 2942 | 11.63 | 60.27% | [58.5%, 62.0%] | 1.3e-07 | +0.085 | 0.659 | 47.6 |
 | BTC 30m | 2657 | 10.50 | 59.35% | [57.5%, 61.2%] | 4.2e-05 | +0.068 | 0.685 | 48.8 |
 | ETH 30m | 2847 | 11.25 | 59.50% | [57.7%, 61.3%] | 1.2e-05 | +0.071 | 0.681 | 56.4 |
 
@@ -147,9 +147,11 @@ python -m ecquant backtest --config config.toml --data data/ETHUSDT-1m.csv --sta
 
 ![测试期累计盈亏](../../docs/aqt-equity.png)
 
-**滚动重训（每季度重训 + 重新选参，2025Q1 ~ 2026Q4 共 8 个季度）**：四个模型无过滤时每个季度都高于盈亏平衡，
-合计胜率 BTC 10m 60.0%、ETH 10m 61.4%、BTC 30m 59.1%、ETH 30m 60.1%，2026 年 4 ~ 12 月都好于只训练一次。
-结论是**按季度用最新数据重训**，且状态过滤器默认关闭。详见 [docs/aqt-walkforward.md](../../docs/aqt-walkforward.md)，
+**滚动重训（每季度重训 + 重新选参，2025Q1 ~ 2026Q4 共 8 个季度）**：无过滤时 BTC 10m、ETH 10m、ETH 30m
+8 个季度都高于盈亏平衡，BTC 30m 7 个季度高于、最后一段（2026-10 ~ 12）425/765 = 55.56% 正好持平。
+合计胜率 BTC 10m 60.0%、ETH 10m 61.4%、BTC 30m 59.1%、ETH 30m 60.1%，2026 年 4 ~ 12 月都不低于只训练一次。
+9 月以后，BTC 10m、ETH 10m、ETH 30m 重训后回升到 61% ~ 64%，BTC 30m 没有回升（只训练一次是 56.2%）。
+结论是**按季度用最新数据重训**、单独观察 BTC 30m，且状态过滤器默认关闭。详见 [docs/aqt-walkforward.md](../../docs/aqt-walkforward.md)，
 复现命令 `python -m ecquant walkforward-aqt ...`。
 
 逐月结果、过滤器档位统计、风控回测对比见 [docs/aqt-report.md](../../docs/aqt-report.md)。

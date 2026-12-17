@@ -119,6 +119,14 @@ def run(candles, symbol: str, horizon: int, first_test: str, step_months: int = 
             "folds": folds, "pooled_raw": pooled(raw_parts), "pooled": pooled(filt_parts)}
 
 
+def beats_breakeven(e: dict, be: float) -> bool:
+    """胜率是否严格高于盈亏平衡。用原始胜单数比较：metrics 里的 win_rate 已四舍五入到 4 位，
+    正好持平的段（如 425/765 = 5/9）会被误判为「高于」。"""
+    if "long" in e and "short" in e and e.get("trades"):
+        return (e["long"][0] + e["short"][0]) / e["trades"] > be
+    return e["win_rate"] > be
+
+
 def report(w: dict) -> str:
     be = 1 / (1 + w["payout"])
     names = {"f_regime": "波动", "f_shock": "冲击"}
@@ -147,7 +155,7 @@ def report(w: dict) -> str:
                          f"[{t['wilson_lo']:.1%}, {t['wilson_hi']:.1%}] | {t['pnl_units']:+.1f} | |")
     t = w["pooled"]
     if t:
-        above = sum(1 for f in w["folds"] if f["deployed"] and f["test"]["win_rate"] > be)
+        above = sum(1 for f in w["folds"] if f["deployed"] and beats_breakeven(f["test"], be))
         dep = sum(1 for f in w["folds"] if f["deployed"])
         lines += ["", f"{above}/{dep} 个测试段胜率高于盈亏平衡 {be:.2%}；合计单侧 p = {t['p_value']:.3g}，"
                       f"最大回撤 {t['max_dd_units']:.1f} 单位，最长连亏 {t['max_losing_streak']} 单。"]
